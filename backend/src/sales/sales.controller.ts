@@ -17,6 +17,11 @@ export class SalesController {
     return this.salesService.findAll();
   }
 
+  @Get('reports/dashboard')
+  getDashboardReports() {
+    return this.salesService.getDashboardReports();
+  }
+
   @Get(':id')
   findOne(@Param('id') id: string) {
     return this.salesService.findOne(id);
@@ -36,10 +41,5 @@ export class SalesController {
   @Delete(':id')
   remove(@Param('id') id: string) {
     return this.salesService.remove(id);
-  }
-
-  @Get('reports/dashboard')
-  getDashboardReports() {
-    return this.salesService.getDashboardReports();
   }
 }

@@ -196,6 +196,68 @@ export class SalesService {
     `
   }
 
+  async getDashboardReports() {
+    const [paymentSummary, topProducts, lowStockAlerts] = await Promise.all([
+      this.prisma.$queryRaw<
+        { paymentMethod: string; totalSales: number; revenue: number }[]
+      >`
+        SELECT
+          paymentMethod,
+          COUNT(id) AS totalSales,
+          SUM(totalAmount) AS revenue
+        FROM sales
+        GROUP BY paymentMethod
+      `,
+      this.prisma.$queryRaw<
+        {
+          name: string;
+          ean: string;
+          totalQuantitySold: number;
+          totalRevenue: number;
+        }[]
+      >`
+        SELECT TOP 5
+          p.name,
+          p.ean,
+          SUM(si.quantity) AS totalQuantitySold,
+          SUM(si.subtotal) AS totalRevenue
+        FROM sale_items si
+        INNER JOIN products p ON p.id = si.productId
+        GROUP BY p.name, p.ean
+        ORDER BY totalRevenue DESC
+      `,
+      this.prisma.$queryRaw<
+        {
+          id: string;
+          ean: string;
+          name: string;
+          stockQty: number;
+          minStockQty: number;
+        }[]
+      >`
+        SELECT id, ean, name, stockQty, minStockQty
+        FROM products
+        WHERE stockQty <= minStockQty
+        ORDER BY stockQty ASC
+      `
+    ]);
+
+    return {
+      paymentSummary: paymentSummary.map((row) => ({
+        paymentMethod: row.paymentMethod,
+        totalSales: Number(row.totalSales),
+        revenue: Number(row.revenue),
+      })),
+      topProducts: topProducts.map((row) => ({
+        name: row.name,
+        ean: row.ean,
+        totalQuantitySold: Number(row.totalQuantitySold),
+        totalRevenue: Number(row.totalRevenue),
+      })),
+      lowStockAlerts,
+    }
+  }
+
   update(id: string, updateSaleDto: UpdateSaleDto) {
     return `This action updates a #${id} sale`;
   }

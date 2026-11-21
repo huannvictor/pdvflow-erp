@@ -37,4 +37,9 @@ export class SalesController {
   remove(@Param('id') id: string) {
     return this.salesService.remove(id);
   }
+
+  @Get('reports/dashboard')
+  getDashboardReports() {
+    return this.salesService.getDashboardReports();
+  }
 }

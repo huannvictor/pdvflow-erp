@@ -1,0 +1,62 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "sqlserver"
+}
+
+model Product {
+  id          String  @id @default(uuid())
+  ean         String  @unique //barcode EAN-13
+  name        String
+  costPrice   Decimal @db.Decimal(10, 2)
+  salePrice   Decimal @db.Decimal(10, 2)
+  stockQty    Int     @default(0)
+  minStockQty Int     @default(5)
+
+  // fical fields (erp pattern)
+  ncm       String     @db.VarChar(8) //"22021000"
+  cfop      String     @db.VarChar(4) //"5102"
+  csosn     String     @db.VarChar(3) //"102" (Simples Nacional)
+  icmsRate  Decimal    @default(18.00) @db.Decimal(5, 2)
+  createdAt DateTime   @default(now())
+  updatedAt DateTime   @updatedAt
+  saleItems SaleItem[]
+
+  @@map("products")
+}
+
+model Sale {
+  id            String     @id @default(uuid())
+  receiptNumber Int        @default(autoincrement()) // número do cupom
+  customerCpf   String?    @db.VarChar(11)
+  paymentMethod String     @db.VarChar(20) // PIX, CREDIT, DEBIT, CASH
+  totalAmount   Decimal    @db.Decimal(10, 2)
+  taxAmount     Decimal    @db.Decimal(10, 2) // tributos (aprox)
+  amountPaid    Decimal    @db.Decimal(10, 2)
+  changeAmount  Decimal    @db.Decimal(10, 2) // troco
+  accessKey     String     @unique @db.VarChar(44) // chave de 44 dígitos da nfc-e
+  createdAt     DateTime   @default(now())
+  items         SaleItem[]
+
+  @@index([createdAt])
+  @@map("sales")
+}
+
+model SaleItem {
+  id        String  @id @default(uuid())
+  saleId    String
+  productId String
+  quantity  Int
+  unitPrice Decimal @db.Decimal(10, 2)
+  subtotal  Decimal @db.Decimal(10, 2)
+  ncm       String  @db.VarChar(8)
+  cfop      String  @db.VarChar(4)
+
+  sale    Sale    @relation(fields: [saleId], references: [id], onDelete: Cascade)
+  product Product @relation(fields: [productId], references: [id], onUpdate: NoAction, onDelete: NoAction)
+
+  @@map("sale_items")
+}

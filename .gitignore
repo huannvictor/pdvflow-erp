@@ -1,3 +1,4 @@
 tutorial_pdvflow_erp.md
 .env
 **/node_modules
+/.vscode

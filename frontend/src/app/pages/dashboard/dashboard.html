@@ -1,1 +1,121 @@
-<p>dashboard works!</p>
+<div class="space-y-6">
+  <div class="flex items-center justify-between">
+    <div>
+      <h1 class="text-2xl font-bold text-slate-900">Relatórios Gerenciais</h1>
+      <p class="text-sm text-slate-500">
+        Indicadores em tempo real via consultas T-SQL nO SQL Server.
+      </p>
+    </div>
+
+    <button
+      ngpButton
+      type="button"
+      (click)="loadReports()"
+      [disabled]="loading()"
+      class="px-4 py-2 bg-slate-900 text-white rounded-md text-sm font-medium hover:bg-slate-800 disabled:opacity-50 cursor-pointer"
+    >
+      {{ loading() ? 'Atualizando...' : 'Atualizar Dados' }}
+    </button>
+  </div>
+
+  @if (errorMessage()) {
+    <div class="p-3 rounded-md bg-red-50 border border-red-200 text-red-700 text-sm">
+      {{ errorMessage() }}
+    </div>
+  }
+
+  @if (loading()) {
+    <p class="text-sm text-slate-500">Carregando o indicador do SQL Server...</p>
+  } @else if (reports(); as data) {
+    <!-- Bloco 1 - fechamento de caixa por forma de pagamento -->
+    <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+      <div class="bg-slate-800 text-white rounded-lg p-5 shadow-xs">
+        <span class="text-xs uppercase tracking-wider text-slate-300">Faturamento Total</span>
+        <p class="text-2xl font-bold mt-2">{{ totalRevenue() | currency: 'BRL' }}</p>
+      </div>
+
+      @for (item of data.paymentSummary; track item.paymentMethod) {
+        <div class="bg-white border border-slate-200 rounded-lg p-5 shadow-xs">
+          <span class="text-xs font-semibold uppercase tracking-wider text-slate-500">
+            {{ item.paymentMethod }}
+          </span>
+          <p class="text-2xl font-bold text-slate-900 mt-2">
+            {{ item.revenue | currency: 'BRL' }}
+          </p>
+          <p class="text-xs text-slate-500 mt-1">{{ item.totalSales }} venda(s)</p>
+        </div>
+      } @empty {
+        <div
+          class="sm:col-span-4 bg-white border border-slate-200 rounded-md p-5 text-sm text-slate-500"
+        >
+          Nenhuma venda registrada ainda para fechamento de caixa.
+        </div>
+      }
+    </section>
+
+    <!-- Bloco 2 e 3; curca ABC e alertas de estoque lado a lado -->
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      <!-- Curva ABC (Top 5 produtos) -->
+      <section class="bg-white border border-slate-200 rounded-lg overflow-hidden shadow-xs">
+        <div class="px-5 py-4 border-b border-slate-200">
+          <h2 class="text-base font-semibold text-slate-900">Curva ABC - Top 5 Produtos</h2>
+        </div>
+
+        <table class="w-full text-sm text-left">
+          <thead class="bg-slate-50 border-b border-slate-200 text-slate-600">
+            <tr>
+              <th class="px-4 py-3 font-medium">#</th>
+              <th class="px-4 py-3 font-medium">Produto</th>
+              <th class="px-4 py-3 font-medium text-right">Qtd</th>
+              <th class="px-4 py-3 font-medium text-right">Receita</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-slate-100">
+            @for (prod of data.topProducts; track prod.ean; let i = $index) {
+              <tr class="hover:bg-slate-50">
+                <td class="px-4 py-3 font-bold text-slate-400">{{ i + 1 }}</td>
+                <td class="px-4 py-3">
+                  <div class="font-medium text-slate-900">{{ prod.name }}</div>
+                  <div class="text-xs text-slate-500 font-mono">{{ prod.ean }}</div>
+                </td>
+                <td class="px-4 py-3 text-right">{{ prod.totalQuantitySold }}</td>
+                <td class="px-4 py-3 text-right font-medium text-emerald-700">
+                  {{ prod.totalRevenue | currency: 'BRL' }}
+                </td>
+              </tr>
+            } @empty {
+              <tr>
+                <td colspan="4" class="px-4 py-6 text-center text-slate-500">
+                  Nenhuma venda registrada ainda.
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </section>
+
+      <!-- Alerta de reposição de estoque -->
+      <section class="bg-white border border-slate-200 rounded-lg overflow-hidden shadow-xs">
+        <div class="px-5 py-4 border-b border-slate-200">
+          <h2 class="text-base font-semibold border-slate-900">Alerta de Reposição de Estoque!</h2>
+        </div>
+
+        <div class="divide-y divide-slate-100">
+          @for (alert of data.lowStockAlerts; track alert.id) {
+            <div class="px-5 py-3 flex items-center justify-between hover:bg-slate-50">
+              <div>
+                <p class="font-medium text-slate-900 text-sm">{{ alert.name }}</p>
+                <p class="text-xs text-slate-500 font-mono">{{ alert.ean }}</p>
+              </div>
+              <span class="px-2">{{ alert.stockQty }} (min: {{ alert.minStockQty }}) </span>
+            </div>
+          } @empty {
+            <p class="px-5 py-6 text-center text-sm text-emerald-700">
+              Nenhum produto abaixo do estoque mínimo.
+            </p>
+          }
+        </div>
+      </section>
+    </div>
+  }
+</div>

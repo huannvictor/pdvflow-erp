@@ -1,7 +1,287 @@
-<div class="columns-2">
-    <div>
-        <input ngpInput type="text" placeholder="buscar" />
+<div class="space-y-6">
+  <div>
+    <h1 class="text-2xl font-bold text-slate-900">Frente de Caixa (PDV)</h1>
+    <p class="text-sm text-slate-500">
+      Bipe o código de barras (Enter) ou clique no produto. Pressione F2 para finalizar.
+    </p>
+  </div>
+
+  @if (errorMessage()) {
+    <div class="p-3 rounded-md bg-red-50 border border-red-200 text-red-700 text-sm">
+      {{ errorMessage() }}
+    </div>
+  }
+
+  <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+    <!-- Coluna Esquerda (2/3) -->
+    <div class="lg:col-span-2 space-y-6">
+      <!-- Busca por EAN ou Nome -->
+      <section class="bg-white border border-slate-200 rounded-lg p-5 shadow-xs space-y-4">
+        <div>
+          <label for="search-pdv" class="block text-xs font-medium text-slate-600 mb-1">
+            Código de Barras (EAN) ou Nome do produto </label
+          ><input
+            id="search-pdv"
+            ngpInput
+            type="text"
+            [(ngModel)]="searchTerm"
+            (keydown.enter)="onSearchEnter()"
+            placeholder="Digite o EAN ou nome e aperte Enter"
+            class="w-full px-3 py-2.5 border border-slate-300 rounded-md text-sm"
+          />
+        </div>
+
+        <!-- Lista rápida de produtos -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-56 overflow-y-auto pr-1">
+          @for (product of filteredProducts(); track product.id) {
+            <button
+              ngpButton
+              type="button"
+              (click)="addToCart(product)"
+              [disabled]="product.stockQty <= 0"
+              class="flex items-center justify-between p-3 border border-slate-200 rounded-md text-left hover:bg-slate-50 disabled:opacity-40 cursor-pointer transition-colors"
+            >
+              <div>
+                <p class="text-sm font-medium text-slate-900">{{ product.name }}</p>
+                <p class="text-xs text-slate-500 font-mono">
+                  {{ product.ean }} • Est: {{ product.stockQty }}
+                </p>
+              </div>
+              <span class="text-sm font-bold text-slate-900">
+                {{ product.salePrice | currency: 'BRL' }}
+              </span>
+            </button>
+          } @empty {
+            <p class="col-span-2 text-sm text-slate-500 py-2">Nenhum produto encontrado.</p>
+          }
+        </div>
+      </section>
+
+      <!-- Carrinho de Compras -->
+      <section class="bg-white border border-slate-200 rounded-lg overflow-hidden shadow-xs">
+        <div
+          class="px-5 py-3 border-b border-slate-200 bg-slate-50 flex justify-between items-center"
+        >
+          <h2 class="text-sm font-semibold text-slate-700">Itens do Cupom</h2>
+          <span class="text-xs text-slate-500"> {{ cart().length }} item(ns). </span>
+        </div>
+
+        <table class="w-full text-sm text-left">
+          <thead class="border-b border-slate-200 text-slate-600 text-xs">
+            <tr>
+              <th class="px-4 py-2.5 font-medium">Produto</th>
+              <th class="px-4 py-2.5 font-medium text-center">Qtd</th>
+              <th class="px-4 py-2.5 font-medium text-right">Unidade</th>
+              <th class="px-4 py-2.5 font-medium text-right">Subtotal</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-slate-100">
+            @for (item of cart(); track item.product.id) {
+              <tr>
+                <td class="px-4 py-3">
+                  <div class="font-medium text-slate-900">
+                    {{ item.product.name }}
+                  </div>
+                  <div class="text-xs text-slate-400 font-mono">NCM {{ item.product.ncm }}</div>
+                </td>
+                <td class="px-4 py-3">
+                  <div class="flex items-center justify-center gap-2">
+                    <button
+                      ngpButton
+                      type="button"
+                      (click)="updateQuantity(item.product.id, -1)"
+                      class="w-7 h-7 rounded border border-slate-300 hover:bg-slate-100 cursor-pointer"
+                    >
+                      –
+                    </button>
+                    <span class="w-6 text-center font-medium">
+                      {{ item.quantity }}
+                    </span>
+                    <button
+                      ngpButton
+                      type="button"
+                      (click)="updateQuantity(item.product.id, 1)"
+                      class="w-7 h-7 rounded border border-slate-300 hover:bg-slate-100 cursor-pointer"
+                    >
+                      +
+                    </button>
+                  </div>
+                </td>
+                <td class="px-4 py-3 text-right">
+                  {{ item.product.salePrice | currency: 'BRL' }}
+                </td>
+                <td class="px-4 py-3 text-right font-semibold">
+                  {{ +item.product.salePrice * item.quantity | currency: 'BRL' }}
+                </td>
+              </tr>
+            } @empty {
+              <tr>
+                <td colspan="4" class="px-4 py-8 text-center text-slate-400">
+                  Caixa livre. Adicione produtos ao lado para iniciar a venda.
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </section>
     </div>
 
-    <div>total de vendas</div>
+    <!-- Coluna Direita (1/3) -->
+    <aside class="bg-white border border-slate-200 rounded-lg p-6 shadow-xs h-fit space-y-5">
+      <div class="bg-slate-900 text-white rounded-md p-4">
+        <span class="text-xs uppercase tracking-wider text-slate-300">Total a Pagar</span>
+        <p class="text-3xl font-bold mt-1">
+          {{ totalAmount() | currency: 'BRL' }}
+        </p>
+      </div>
+
+      <div>
+        <label for="cpf-pdv" class="block text-xs font-medium text-slate-600 mb-1">
+          CPF na Nota (opcional) </label
+        ><input
+          id="cpf-pdv"
+          ngpInput
+          type="text"
+          [(ngModel)]="customerCpf"
+          placeholder="000.000.000-00"
+          class="w-full px-3 py-2 border border-slate-300 rounded-md text-sm"
+        />
+      </div>
+
+      <div>
+        <label for="payment-pdv" class="block text-xs font-medium text-slate-600 mb-1">
+          Forma de Pagamento
+        </label>
+        <select
+          id="payment-pdv"
+          class="w-full px-3 py-2 border border-slate-300 rounded-md text-sm bg-white"
+          [(ngModel)]="paymentMethod"
+        >
+          <option value="PIX">PIX</option>
+          <option value="CREDIT">Cartão de Crédito</option>
+          <option value="DEBIT">Cartão de Débito</option>
+          <option value="CASH">Dinheiro</option>
+        </select>
+      </div>
+
+      @if (paymentMethod() === 'CASH') {
+        <div class="space-y-2 p-3 bg-slate-50 rounded-md border border-slate-200">
+          <div>
+            <label for="paid-pdv" class="block text-xs font-medium text-slate-600 mb-1">
+              Valor Recebido (R$)
+            </label>
+            <input
+              type="number"
+              id="paid-pdv"
+              ngpInput
+              step="0.01"
+              [(ngModel)]="amountPaid"
+              class="w-full px-3 py-2 border border-slate-300 rounded-md text-sm bg-white"
+            />
+          </div>
+          <div class="flex justify-between text-sm pt-1">
+            <span class="text-slate-600">Troco:</span>
+            <span class="font-bold text-emerald-700">
+              {{ changeAmount() | currency: 'BRL' }}
+            </span>
+          </div>
+        </div>
+      }
+
+      <button
+        ngpButton
+        type="button"
+        (click)="finalizeSale()"
+        [disabled]="cart().length === 0 || submitting()"
+        class="w-full py-3 bg-emerald-600 text-white rounded-md font-semibold text-sm hover:bg-emerald-700 disabled:opacity-50 cursor-pointer transition-colors"
+      >
+        {{ submitting() ? 'Emitindo Cupom...' : 'Finalizar Venda (F2)' }}
+      </button>
+    </aside>
+  </div>
 </div>
+
+<!-- Modal de Cupom Fiscal (DANFE NFC-e) -->
+@if (lastSale(); as sale) {
+  <div class="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50">
+    <div
+      class="bg-amber-50 border border-amber-300 rounded-lg max-w-md w-full p-6 shadow-xl font-mono text-xs text-slate-800 space-y-4"
+    >
+      <div class="text-center border-b border-dashed border-amber-400 pb-3">
+        <p class="font-bold text-sm">NERD BOX • PDVFLOW ERP</p>
+        <p>JOÃO PESSOA - PB</p>
+        <p class="mt-1 font-semibold">DANFE NFC-e - Documento Auxiliar</p>
+        <p>Cupom Nº {{ sale.receiptNumber }} • {{ sale.createdAt | date: 'dd/MM/yyyy HH:mm' }}</p>
+        @if (sale.customerCpf) {
+          <p>CPF Consumidor: {{ sale.customerCpf }}</p>
+        }
+      </div>
+
+      <div class="space-y-1 border-b border-dashed border-amber-400 pb-3">
+        @for (item of sale.items; track item.id) {
+          <div class="flex justify-between">
+            <span> {{ item.quantity }}× {{ item.product?.name }} (NCM {{ item.ncm }}) </span>
+            <span>
+              {{ item.subtotal | currency: 'BRL' }}
+            </span>
+          </div>
+        }
+      </div>
+
+      <div class="space-y-1 border-b border-dashed border-amber-400 pb-3">
+        <div class="flex justify-between font-bold text-sm">
+          <span>Total</span>
+          <span>
+            {{ sale.totalAmount | currency: 'BRL' }}
+          </span>
+        </div>
+        <div class="flex justify-between font-bold text-sm">
+          <span>Pagamento ({{ sale.paymentMethod }})</span>
+          <span>
+            {{ sale.amountPaid | currency: 'BRL' }}
+          </span>
+        </div>
+        <div class="flex justify-between font-bold text-sm">
+          <span>Troco</span>
+          <span>
+            {{ sale.changeAmount | currency: 'BRL' }}
+          </span>
+        </div>
+        <div class="flex justify-between font-bold text-sm">
+          <span>Tributos Aprox. (ICMS)</span>
+          <span>
+            {{ sale.taxAmount | currency: 'BRL' }}
+          </span>
+        </div>
+
+        <div class="mt-10">
+          <div class="text-center text-xs break-all text-slate-600">
+            <p class="font-bold">CHAVE DE ACESSO</p>
+            <p>
+              {{ sale.accessKey }}
+            </p>
+          </div>
+
+          <div class="flex gap-2 pt-2 font-sans items-center justify-center">
+            <button
+              ngpButton
+              type="button"
+              (click)="downloadXml(sale)"
+              class="flex px-4 py-2 bg-slate-900 text-white rounded-md font-medium text-xs hover:bg-slate-800 cursor-pointer"
+            >
+              Baixar XML da NFC-e
+            </button>
+            <button
+              ngpButton
+              type="button"
+              (click)="closeReceiptModal()"
+              class="px-4 py-2 bg-white border border-slate-300 rounded-md font-medium text-xs hover:bg-slate-100 cursor-pointer"
+            >
+              Fechar
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+}

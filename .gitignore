@@ -1,4 +1,6 @@
 tutorial_pdvflow_erp.md
 .env
+**/.env
 **/node_modules
 /.vscode
+**/llms-full.txt

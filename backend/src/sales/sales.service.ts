@@ -1,11 +1,15 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { CreateSaleDto } from './dto/create-sale.dto';
 import { UpdateSaleDto } from './dto/update-sale.dto';
 import { PrismaService } from '../prisma/prisma.service';
 
 @Injectable()
 export class SalesService {
-  constructor(private readonly prisma: PrismaService) { };
+  constructor(private readonly prisma: PrismaService) {}
 
   async create(createSaleDto: CreateSaleDto) {
     return this.prisma.$transaction(async (tx) => {
@@ -19,7 +23,7 @@ export class SalesService {
         subtotal: number;
         ncm: string;
         cfop: string;
-      }[] = []
+      }[] = [];
 
       for (const item of createSaleDto.items) {
         const product = await tx.product.findUnique({
@@ -31,7 +35,9 @@ export class SalesService {
         }
 
         if (product.stockQty < item.quantity) {
-          throw new BadRequestException(`Insufficient stock for item ${product.name}. Available: ${product.stockQty}`);
+          throw new BadRequestException(
+            `Insufficient stock for item ${product.name}. Available: ${product.stockQty}`,
+          );
         }
 
         const unitPrice = Number(product.salePrice);
@@ -60,10 +66,14 @@ export class SalesService {
       taxAmount = Number(taxAmount.toFixed(2));
 
       if (createSaleDto.amountPaid < totalAmount) {
-        throw new BadRequestException(`Amount paid (R$ ${createSaleDto.amountPaid}) is less than the total amount (R$ ${totalAmount})`);
+        throw new BadRequestException(
+          `Amount paid (R$ ${createSaleDto.amountPaid}) is less than the total amount (R$ ${totalAmount})`,
+        );
       }
 
-      const changeAmount = Number((createSaleDto.amountPaid - totalAmount).toFixed(2))
+      const changeAmount = Number(
+        (createSaleDto.amountPaid - totalAmount).toFixed(2),
+      );
       const accessKey = this.generateAccessKey();
 
       return tx.sale.create({
@@ -80,25 +90,27 @@ export class SalesService {
           },
         },
         include: {
-          items: true,
+          items: {
+            include: { product: true },
+          },
         },
       });
     });
   }
 
   private generateAccessKey(): string {
-    const ufParaiba = '25'
+    const ufParaiba = '25';
     const randomDigits = Array.from({ length: 42 }, () =>
-      Math.floor(Math.random() * 10)
-    ).join('')
+      Math.floor(Math.random() * 10),
+    ).join('');
 
-    return `${ufParaiba}${randomDigits}`
+    return `${ufParaiba}${randomDigits}`;
   }
 
   findAll() {
     return this.prisma.sale.findMany({
       orderBy: { createdAt: 'desc' },
-      include: { items: true } // Traz apenas os campos da tabela sale_items. É mais leve para listagens grandes.
+      include: { items: true }, // Traz apenas os campos da tabela sale_items. É mais leve para listagens grandes.
     });
   }
 
@@ -107,32 +119,29 @@ export class SalesService {
       where: { id },
       include: {
         items: {
-          include: { product: true } // Faz um JOIN adicional e traz também o objeto product dentro de cada item.
-        }
-      }
-    })
+          include: { product: true }, // Faz um JOIN adicional e traz também o objeto product dentro de cada item.
+        },
+      },
+    });
     if (!sale) {
-      throw new NotFoundException(`Sale ${id} not found`)
+      throw new NotFoundException(`Sale ${id} not found`);
     }
-    return sale
+    return sale;
   }
 
   async generateNfceXml(saleId: string): Promise<string> {
-    const sale = await this.findOne(saleId)
+    const sale = await this.findOne(saleId);
 
     // Official SEFAZ payment methods codes
     const paymentCodes: Record<string, string> = {
       CASH: '01',
       CREDIT: '03',
       DEBIT: '04',
-      PIX: '17'
+      PIX: '17',
     };
     const tPag = paymentCodes[sale.paymentMethod] ?? '99';
     const escapeXml = (text: string) =>
-      text
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
+      text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
     const itemsXml = sale.items
       .map(
@@ -148,9 +157,9 @@ export class SalesService {
             <vUnCom>${Number(item.unitPrice).toFixed(2)}</vUnCom>
             <vProd>${Number(item.subtotal).toFixed(2)}</vProd>
           </prod>
-        </det>`
+        </det>`,
       )
-      .join('\n')
+      .join('\n');
 
     return `<?xml version="1.0" encoding="UTF-8"?>
     <nfeProc>
@@ -193,7 +202,7 @@ export class SalesService {
         </infNFe>
       </NFe>
     </nfeProc>
-    `
+    `;
   }
 
   async getDashboardReports() {
@@ -239,7 +248,7 @@ export class SalesService {
         FROM products
         WHERE stockQty <= minStockQty
         ORDER BY stockQty ASC
-      `
+      `,
     ]);
 
     return {
@@ -255,7 +264,7 @@ export class SalesService {
         totalRevenue: Number(row.totalRevenue),
       })),
       lowStockAlerts,
-    }
+    };
   }
 
   update(id: string, updateSaleDto: UpdateSaleDto) {

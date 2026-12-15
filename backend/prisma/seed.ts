@@ -8,6 +8,8 @@ const prisma = new PrismaClient({ adapter });
 async function main() {
   console.log('Limpando dados antigos...');
   // Ordem obrigatória por causa das chaves estrangeiras (onDelete: NoAction)
+  await prisma.webhookEvent.deleteMany();
+  await prisma.payment.deleteMany();
   await prisma.saleItem.deleteMany();
   await prisma.sale.deleteMany();
   await prisma.product.deleteMany();

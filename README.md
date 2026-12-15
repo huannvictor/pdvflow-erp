@@ -16,11 +16,11 @@ Sistemas comerciais de varejo exigem rigor em três frentes críticas:
 
 ## Stack Tecnológica
 
-| Camada | Tecnologias |
-| :--- | :--- |
-| **Back-end** | Node.js, TypeScript, **NestJS 12**, `class-validator`, `class-transformer` |
-| **ORM & Banco** | **Prisma ORM 7** (`@prisma/adapter-mssql`), **Microsoft SQL Server 2022** (Docker) |
-| **Front-end** | **Angular 22** (Standalone Components, Signals, Reactive Forms), **Tailwind CSS v4**, `ng-primitives` |
+| Camada          | Tecnologias                                                                                           |
+| :-------------- | :---------------------------------------------------------------------------------------------------- |
+| **Back-end**    | Node.js, TypeScript, **NestJS 12**, `class-validator`, `class-transformer`                            |
+| **ORM & Banco** | **Prisma ORM 7** (`@prisma/adapter-mssql`), **Microsoft SQL Server 2022** (Docker)                    |
+| **Front-end**   | **Angular 22** (Standalone Components, Signals, Reactive Forms), **Tailwind CSS v4**, `ng-primitives` |
 
 ---
 
@@ -28,9 +28,9 @@ Sistemas comerciais de varejo exigem rigor em três frentes críticas:
 
 ### 1. Modelagem Relacional no Microsoft SQL Server
 
-* **Precisão Monetária:** Valores financeiros utilizam `DECIMAL(10, 2)` e alíquotas `DECIMAL(5, 2)` (evitando erros de ponto flutuante).
-* **Proteção de Histórico Fiscal:** A relação `SaleItem -> Product` utiliza `onUpdate: NoAction, onDelete: NoAction` no SQL Server, evitando múltiplos caminhos de cascata e impedindo a exclusão física de produtos já vendidos em cupom.
-* **CPF Sanitizado:** Armazenado como `VARCHAR(11)` (sem pontuação) para preservar zeros à esquerda.
+- **Precisão Monetária:** Valores financeiros utilizam `DECIMAL(10, 2)` e alíquotas `DECIMAL(5, 2)` (evitando erros de ponto flutuante).
+- **Proteção de Histórico Fiscal:** A relação `SaleItem -> Product` utiliza `onUpdate: NoAction, onDelete: NoAction` no SQL Server, evitando múltiplos caminhos de cascata e impedindo a exclusão física de produtos já vendidos em cupom.
+- **CPF Sanitizado:** Armazenado como `VARCHAR(11)` (sem pontuação) para preservar zeros à esquerda.
 
 ```mermaid
 erDiagram
@@ -78,19 +78,13 @@ erDiagram
 
 ### 2. Transações ACID (`$transaction`)
 
-No endpoint `POST /sales`, toda a operação roda dentro de `prisma.$transaction`:
-    1. Valida existência e saldo em estoque de cada item.
-    2. Calcula subtotais, tributos aproximados e troco.
-    3. Decrementa o estoque dos produtos.
-    4. Gera chave de acesso simulada de 44 dígitos (`UF 25 - PB`) e grava `Sale` + `SaleItem` atomicamente.
-    5. Caso qualquer item falhe (ex.: estoque insuficiente), o SQL Server realiza **Rollback** automático de toda a operação.
+No endpoint `POST /sales`, toda a operação roda dentro de `prisma.$transaction`: 1. Valida existência e saldo em estoque de cada item. 2. Calcula subtotais, tributos aproximados e troco. 3. Decrementa o estoque dos produtos. 4. Gera chave de acesso simulada de 44 dígitos (`UF 25 - PB`) e grava `Sale` + `SaleItem` atomicamente. 5. Caso qualquer item falhe (ex.: estoque insuficiente), o SQL Server realiza **Rollback** automático de toda a operação.
 
 ### 3. Consultas T-SQL Puras (`$queryRaw`)
 
 O endpoint `GET /sales/reports/dashboard` executa 3 consultas **T-SQL** em paralelo via `Promise.all`:
-    * **Fechamento de Caixa:** `COUNT` e `SUM` agrupados por `paymentMethod`.
-    * **Curva ABC:** `SELECT TOP 5` com `INNER JOIN` entre `sale_items` e `products`, ordenado por receita.
-    * **Alerta de Reposição:** Produtos onde `stockQty <= minStockQty`.
+_ **Fechamento de Caixa:** `COUNT` e `SUM` agrupados por `paymentMethod`.
+_ **Curva ABC:** `SELECT TOP 5` com `INNER JOIN` entre `sale_items` e `products`, ordenado por receita. \* **Alerta de Reposição:** Produtos onde `stockQty <= minStockQty`.
 
 ### 4. Gerador de XML NFC-e (SEFAZ Modelo 65)
 
@@ -101,21 +95,25 @@ O endpoint `GET /sales/:id/xml` gera e disponibiliza para download o XML fiscal 
 ## Telas do Sistema
 
 ### `/pdv` — Frente de Caixa
+
 Busca rápida por código de barras (Enter) ou nome, carrinho reativo com Signals, cálculo de troco em tempo real e atalho de teclado **F2** para finalizar venda.
 
 ![Frente de Caixa PDV](docs/pdv.png)
 
 ### Modal de Cupom Fiscal (DANFE NFC-e) & Download XML
+
 Exibição imediata do cupom térmico após a emissão com chave de acesso de 44 dígitos, tributos aproximados e exportação do XML SEFAZ.
 
 ![Cupom Fiscal DANFE NFC-e](docs/danfe-nfce.png)
 
 ### `/products` — Produtos & Estoque
+
 Cadastro completo com campos fiscais (`NCM`, `CFOP`, `CSOSN`, `ICMS %`), acessibilidade via `ng-primitives` e badges de alerta para estoque baixo.
 
 ![Produtos e Estoque](docs/products.png)
 
 ### `/dashboard` — Relatórios SQL
+
 Cards de faturamento por forma de pagamento, Curva ABC (Top 5) e alertas de reposição alimentados por consultas T-SQL puras.
 
 ![Relatórios SQL](docs/dashboard.png)
@@ -124,8 +122,8 @@ Cards de faturamento por forma de pagamento, Curva ABC (Top 5) e alertas de repo
 
 ## Principais Endpoints da API
 
-* `GET /products` • `GET /products/ean/:ean` • `POST /products` • `PATCH /products/:id` • `DELETE /products/:id`
-* `GET /sales` • `GET /sales/:id` • `POST /sales` • `GET /sales/:id/xml` • `GET /sales/reports/dashboard`
+- `GET /products` • `GET /products/ean/:ean` • `POST /products` • `PATCH /products/:id` • `DELETE /products/:id`
+- `GET /sales` • `GET /sales/:id` • `POST /sales` • `GET /sales/:id/xml` • `GET /sales/reports/dashboard`
 
 ---
 
@@ -133,8 +131,8 @@ Cards de faturamento por forma de pagamento, Curva ABC (Top 5) e alertas de repo
 
 ### Pré-requisitos
 
-* Node.js 20+
-* Docker e Docker Compose
+- Node.js 20+
+- Docker e Docker Compose
 
 ### 1. Subir o Microsoft SQL Server 2022
 

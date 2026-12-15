@@ -33,6 +33,7 @@ model Sale {
   receiptNumber Int        @default(autoincrement()) // número do cupom
   customerCpf   String?    @db.VarChar(11)
   paymentMethod String     @db.VarChar(20) // PIX, CREDIT, DEBIT, CASH
+  paymentStatus String     @default("PAID") @db.VarChar(20)
   totalAmount   Decimal    @db.Decimal(10, 2)
   taxAmount     Decimal    @db.Decimal(10, 2) // tributos (aprox)
   amountPaid    Decimal    @db.Decimal(10, 2)
@@ -40,9 +41,37 @@ model Sale {
   accessKey     String     @unique @db.VarChar(44) // chave de 44 dígitos da nfc-e
   createdAt     DateTime   @default(now())
   items         SaleItem[]
+  payment       Payment?
 
   @@index([createdAt])
+  @@index([paymentStatus])
   @@map("sales")
+}
+
+model Payment {
+  id          String    @id @default(uuid())
+  saleId      String    @unique
+  provider    String    @db.VarChar(30)
+  externalId  String    @unique @db.VarChar(255)
+  checkoutUrl String?   @db.NVarChar(1000)
+  status      String    @db.VarChar(20)
+  paidAt      DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  sale Sale @relation(fields: [saleId], references: [id], onDelete: Cascade)
+
+  @@map("payments")
+}
+
+model WebhookEvent {
+  id              String   @id @default(uuid())
+  provider        String   @db.VarChar(30)
+  externalEventId String   @unique @db.VarChar(255)
+  eventType       String   @db.VarChar(100)
+  processedAt     DateTime @default(now())
+
+  @@map("webhook_events")
 }
 
 model SaleItem {

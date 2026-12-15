@@ -1,18 +1,31 @@
 import {
+  BadGatewayException,
   BadRequestException,
+  Inject,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
 import { CreateSaleDto } from './dto/create-sale.dto';
 import { UpdateSaleDto } from './dto/update-sale.dto';
 import { PrismaService } from '../prisma/prisma.service';
+import {
+  PAYMENT_GATEWAY,
+  type PaymentGatewayPort,
+} from '../payment-gateway/payment-gateway.port';
+import { Prisma } from '../generated/prisma/client';
 
 @Injectable()
 export class SalesService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Inject(PAYMENT_GATEWAY)
+    private readonly paymentGateway: PaymentGatewayPort,
+  ) {}
 
   async create(createSaleDto: CreateSaleDto) {
-    return this.prisma.$transaction(async (tx) => {
+    const isCash = createSaleDto.paymentMethod === 'CASH';
+
+    const sale = await this.prisma.$transaction(async (tx) => {
       let totalAmount = 0;
       let taxAmount = 0;
 
@@ -80,6 +93,7 @@ export class SalesService {
         data: {
           customerCpf: createSaleDto.customerCpf ?? null,
           paymentMethod: createSaleDto.paymentMethod,
+          paymentStatus: isCash ? 'PAID' : 'PENDING',
           totalAmount,
           taxAmount,
           amountPaid: createSaleDto.amountPaid,
@@ -93,9 +107,154 @@ export class SalesService {
           items: {
             include: { product: true },
           },
+          payment: true,
         },
       });
     });
+
+    if (isCash) {
+      return { sale, checkoutUrl: null };
+    }
+
+    try {
+      const session = await this.paymentGateway.createCheckoutSession({
+        saleId: sale.id,
+        receiptNumber: sale.receiptNumber,
+        paymentMethod: sale.paymentMethod,
+        items: sale.items.map((item) => ({
+          name: item.product.name,
+          quantity: item.quantity,
+          unitPrice: Number(item.unitPrice),
+        })),
+      });
+
+      const payment = await this.prisma.payment.create({
+        data: {
+          saleId: sale.id,
+          provider: 'STRIPE',
+          externalId: session.externalId,
+          checkoutUrl: session.checkoutUrl,
+          status: 'PENDING',
+        },
+      });
+
+      return {
+        sale: { ...sale, payment },
+        checkoutUrl: session.checkoutUrl,
+      };
+    } catch {
+      await this.compensateFailedCheckout(sale.id);
+      throw new BadGatewayException(
+        `Falha ao iniciar checkout no gateway de pagamento. Estoque estornado automaticamente.`,
+      );
+    }
+  }
+
+  private async compensateFailedCheckout(saleId: string): Promise<void> {
+    await this.prisma.$transaction(async (tx) => {
+      const update = await tx.sale.updateMany({
+        where: { id: saleId, paymentStatus: 'PENDING' },
+        data: { paymentStatus: 'FAILED' },
+      });
+
+      if (update.count === 0) return;
+
+      const items = await tx.saleItem.findMany({ where: { saleId } });
+      for (const item of items) {
+        await tx.product.update({
+          where: { id: item.productId },
+          data: { stockQty: { increment: item.quantity } },
+        });
+      }
+    });
+  }
+
+  async confirmExternalPayment(
+    eventId: string,
+    eventType: string,
+    saleId: string,
+  ): Promise<{ duplicated: boolean }> {
+    try {
+      await this.prisma.$transaction(async (tx) => {
+        await tx.webhookEvent.create({
+          data: {
+            provider: 'STRIPE',
+            externalEventId: eventId,
+            eventType,
+          },
+        });
+
+        const updated = await tx.sale.updateMany({
+          where: { id: saleId, paymentStatus: 'PENDING' },
+          data: { paymentStatus: 'PAID' },
+        });
+
+        if (updated.count === 1) {
+          await tx.payment.updateMany({
+            where: { saleId },
+            data: { status: 'PAID', paidAt: new Date() },
+          });
+        }
+      });
+
+      return { duplicated: false };
+    } catch (error) {
+      if (this.isUniqueConstraintError(error)) {
+        return { duplicated: true };
+      }
+      throw error;
+    }
+  }
+
+  async expireExternalPayment(
+    eventId: string,
+    eventType: string,
+    saleId: string,
+  ): Promise<{ duplicated: boolean }> {
+    try {
+      await this.prisma.$transaction(async (tx) => {
+        await tx.webhookEvent.create({
+          data: {
+            provider: 'STRIPE',
+            externalEventId: eventId,
+            eventType,
+          },
+        });
+        const updated = await tx.sale.updateMany({
+          where: { id: saleId, paymentStatus: 'PENDING' },
+          data: { paymentStatus: 'EXPIRED' },
+        });
+
+        if (updated.count === 0) return;
+
+        const items = await tx.saleItem.findMany({ where: { saleId } });
+        for (const item of items) {
+          await tx.product.update({
+            where: { id: item.productId },
+            data: { stockQty: { increment: item.quantity } },
+          });
+        }
+
+        await tx.payment.updateMany({
+          where: { saleId },
+          data: { status: 'EXPIRED' },
+        });
+      });
+
+      return { duplicated: false };
+    } catch (error) {
+      if (this.isUniqueConstraintError(error)) {
+        return { duplicated: true };
+      }
+      throw error;
+    }
+  }
+
+  private isUniqueConstraintError(error: unknown): boolean {
+    return (
+      error instanceof Prisma.PrismaClientKnownRequestError &&
+      error.code === 'P2002'
+    );
   }
 
   private generateAccessKey(): string {
@@ -131,6 +290,12 @@ export class SalesService {
 
   async generateNfceXml(saleId: string): Promise<string> {
     const sale = await this.findOne(saleId);
+
+    if (sale.paymentStatus !== 'PAID') {
+      throw new BadRequestException(
+        'NFC-e só pode ser emitida após a confirmação de pagamento.',
+      );
+    }
 
     // Official SEFAZ payment methods codes
     const paymentCodes: Record<string, string> = {
@@ -215,6 +380,7 @@ export class SalesService {
           COUNT(id) AS totalSales,
           SUM(totalAmount) AS revenue
         FROM sales
+        WHERE paymentStatus = 'PAID'
         GROUP BY paymentMethod
       `,
       this.prisma.$queryRaw<
@@ -232,6 +398,8 @@ export class SalesService {
           SUM(si.subtotal) AS totalRevenue
         FROM sale_items si
         INNER JOIN products p ON p.id = si.productId
+        INNER JOIN sales s ON s.id = si.saleId
+        WHERE s.paymentStatus = 'PAID'
         GROUP BY p.name, p.ean
         ORDER BY totalRevenue DESC
       `,

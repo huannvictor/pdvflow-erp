@@ -2,6 +2,7 @@ import {
   BadRequestException,
   Injectable,
   InternalServerErrorException,
+  Logger,
 } from '@nestjs/common';
 import {
   CheckoutSessionResult,
@@ -14,6 +15,7 @@ import Stripe from 'stripe';
 @Injectable()
 export class StripePaymentGatewayAdapter implements PaymentGatewayPort {
   private readonly stripe: Stripe;
+  private readonly logger = new Logger(StripePaymentGatewayAdapter.name);
 
   constructor() {
     const secretKey = process.env.STRIPE_SECRET_KEY;
@@ -92,7 +94,9 @@ export class StripePaymentGatewayAdapter implements PaymentGatewayPort {
         signature,
         webhookSecret,
       );
-    } catch {
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      this.logger.warn(`Assinatura do webhook inválida | motivo=${message}`);
       throw new BadRequestException('Assinatura do webhook Stripe inválida.');
     }
 

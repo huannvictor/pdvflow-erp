@@ -1,0 +1,62 @@
+@baseUrl = http://localhost:3000
+
+### 1. Lista produtos
+# @name listProducts
+GET {{baseUrl}}/products
+
+### 2.1 Criar venda CREDIT
+# @name createSale
+POST {{baseUrl}}/sales
+Content-Type: application/json
+
+{
+  "paymentMethod": "CREDIT",
+  "amountPaid": {{listProducts.response.body.$[1].salePrice}},
+  "items": [
+    {
+      "productId": "{{listProducts.response.body.$[1].id}}",
+      "quantity": 1
+    }
+  ]
+}
+
+### 2.2 Criar venda CASH
+# @name createSale
+POST {{baseUrl}}/sales
+Content-Type: application/json
+
+{
+  "paymentMethod": "CASH",
+  "amountPaid": {{listProducts.response.body.$[3].salePrice}},
+  "items": [
+    {
+      "productId": "{{listProducts.response.body.$[3].id}}",
+      "quantity": 1
+    }
+  ]
+}
+
+
+### 3. Tentar gerar XML antes de pagar
+GET {{baseUrl}}/sales/{{createSale.response.body.sale.id}}/xml
+
+### 4. Consultar venda após webhook
+GET {{baseUrl}}/sales/{{createSale.response.body.sale.id}}
+
+### 5. Gerar XML da NFC-e após pago
+GET {{baseUrl}}/sales/{{createSale.response.body.sale.id}}/xml
+
+### 6. Webhook com assinatura válida
+POST {{baseUrl}}/payments/webhook
+Content-Type: application/json
+stripe-signature: t=1797688237,v1=babacac590dba4c5585a976905d1c2f514ab57f42581be7f8febe0b29ab013d9
+
+{"id":"evt_1UoO064D2cWwSSyNksrev3AK","object":"event","type":"checkout.session.completed","data":{"object":{"id":"cs_test_idem","metadata":{"saleId":"2145c272-9af6-49e3-a96e-80d31f01cdde"}}}}
+
+### 7. Webhook falso sem assinatura válida
+POST {{baseUrl}}/payments/webhook
+Content-Type: application/json
+
+{
+  "id": "evt_false"
+}

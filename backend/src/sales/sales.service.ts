@@ -3,6 +3,7 @@ import {
   BadRequestException,
   Inject,
   Injectable,
+  Logger,
   NotFoundException,
 } from '@nestjs/common';
 import { CreateSaleDto } from './dto/create-sale.dto';
@@ -21,6 +22,8 @@ export class SalesService {
     @Inject(PAYMENT_GATEWAY)
     private readonly paymentGateway: PaymentGatewayPort,
   ) {}
+
+  private readonly logger = new Logger(SalesService.name);
 
   async create(createSaleDto: CreateSaleDto) {
     const isCash = createSaleDto.paymentMethod === 'CASH';
@@ -142,7 +145,13 @@ export class SalesService {
         sale: { ...sale, payment },
         checkoutUrl: session.checkoutUrl,
       };
-    } catch {
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      const stack = error instanceof Error ? error.stack : undefined;
+      this.logger.error(
+        `Falha ao criar checkout no gateway | saleId=${sale.id} | motivo=${message}`,
+        stack,
+      );
       await this.compensateFailedCheckout(sale.id);
       throw new BadGatewayException(
         `Falha ao iniciar checkout no gateway de pagamento. Estoque estornado automaticamente.`,
@@ -175,7 +184,7 @@ export class SalesService {
     saleId: string,
   ): Promise<{ duplicated: boolean }> {
     try {
-      await this.prisma.$transaction(async (tx) => {
+      const confirmed = await this.prisma.$transaction(async (tx) => {
         await tx.webhookEvent.create({
           data: {
             provider: 'STRIPE',
@@ -194,12 +203,28 @@ export class SalesService {
             where: { saleId },
             data: { status: 'PAID', paidAt: new Date() },
           });
+          return true;
         }
+
+        return false;
       });
+
+      if (confirmed) {
+        this.logger.log(
+          `Pagamento efetuado. | saleId=${saleId} | eventId=${eventId}`,
+        );
+      } else {
+        this.logger.warn(
+          `Webhook recebido, mas venda não estava PENDING | saleId=${saleId} | eventId=${eventId}`,
+        );
+      }
 
       return { duplicated: false };
     } catch (error) {
       if (this.isUniqueConstraintError(error)) {
+        this.logger.warn(
+          `Evento de webhook duplicado ignorado | eventId=${eventId} | eventType=${eventType} | saleId=${saleId}`,
+        );
         return { duplicated: true };
       }
       throw error;
@@ -212,7 +237,7 @@ export class SalesService {
     saleId: string,
   ): Promise<{ duplicated: boolean }> {
     try {
-      await this.prisma.$transaction(async (tx) => {
+      const expired = await this.prisma.$transaction(async (tx) => {
         await tx.webhookEvent.create({
           data: {
             provider: 'STRIPE',
@@ -225,7 +250,7 @@ export class SalesService {
           data: { paymentStatus: 'EXPIRED' },
         });
 
-        if (updated.count === 0) return;
+        if (updated.count === 0) return false;
 
         const items = await tx.saleItem.findMany({ where: { saleId } });
         for (const item of items) {
@@ -239,11 +264,22 @@ export class SalesService {
           where: { saleId },
           data: { status: 'EXPIRED' },
         });
+
+        return true;
       });
+
+      if (expired) {
+        this.logger.log(
+          `Venda (saleId=${saleId}) com estoque devolvido. | eventId=$${eventId}`,
+        );
+      }
 
       return { duplicated: false };
     } catch (error) {
       if (this.isUniqueConstraintError(error)) {
+        this.logger.warn(
+          `Evento de webhook duplicado ignorado | eventId=${eventId} | eventType=${eventType} | saleId=${saleId}`,
+        );
         return { duplicated: true };
       }
       throw error;
@@ -280,6 +316,7 @@ export class SalesService {
         items: {
           include: { product: true }, // Faz um JOIN adicional e traz também o objeto product dentro de cada item.
         },
+        payment: true,
       },
     });
     if (!sale) {
